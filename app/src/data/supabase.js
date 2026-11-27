@@ -75,6 +75,15 @@ export function createSupabaseAdapter() {
       if (error) throw error;
     },
 
+    async verifyCode(email, code) {
+      const { error } = await sb.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: code.replace(/\s+/g, ""),
+        type: "email",
+      });
+      if (error) throw error;
+    },
+
     async signOut() {
       await sb.auth.signOut();
       editorCache = null;

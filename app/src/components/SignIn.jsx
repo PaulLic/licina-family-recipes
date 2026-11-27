@@ -16,7 +16,30 @@ export default function SignIn({ store, editor, back, showToast }) {
       await store.signIn(email);
       setSent(true);
     } catch (x) {
-      setErr(x.message || String(x));
+      const m = x.message || String(x);
+      setErr(
+        /signups not allowed/i.test(m)
+          ? "That email is not on the list. Check it is the one Paul set up."
+          : /rate limit/i.test(m)
+            ? "Too many emails have been sent this hour. Please try again in an hour."
+            : m,
+      );
+    }
+    setBusy(false);
+  };
+
+  const [code, setCode] = useState("");
+
+  const verify = async (e) => {
+    e.preventDefault();
+    setErr("");
+    setBusy(true);
+    try {
+      await store.verifyCode(email, code);
+      showToast("Signed in.");
+      back();
+    } catch (x) {
+      setErr(/expired|invalid/i.test(x.message || "") ? "That code did not work. Check it, or ask for a new one." : x.message || String(x));
     }
     setBusy(false);
   };
@@ -48,10 +71,33 @@ export default function SignIn({ store, editor, back, showToast }) {
         ) : !usingSupabase ? (
           <p>This copy runs in demo mode. Add <code>?editor=1</code> to the address to try adding a recipe (it stays in this browser only).</p>
         ) : sent ? (
-          <p>Check your email and tap the link in it. It brings you straight back here, signed in.</p>
+          <form onSubmit={verify} className="signin-form">
+            <p>We have emailed a code to {email.trim()}. It can take a few minutes; check Junk too. Type the code here.</p>
+            <label className="field">
+              Code
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+            {err && (
+              <div className="form-error" role="alert">
+                {err}
+              </div>
+            )}
+            <button className="btn btn-primary" disabled={busy}>
+              Sign in
+            </button>
+            <button type="button" className="link-btn" onClick={() => { setSent(false); setCode(""); setErr(""); }}>
+              Use a different email or ask for a new code
+            </button>
+          </form>
         ) : (
           <form onSubmit={send} className="signin-form">
-            <p>Only Tanya can add or change recipes. Enter your email and we will send you a sign-in link; no password needed.</p>
+            <p>Only Tanya can add or change recipes. Enter your email and we will send you a code; no password needed.</p>
             <label className="field">
               Email
               <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -62,7 +108,7 @@ export default function SignIn({ store, editor, back, showToast }) {
               </div>
             )}
             <button className="btn btn-primary" disabled={busy}>
-              Send me a link
+              Send me a code
             </button>
           </form>
         )}
