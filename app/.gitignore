@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+# generated from ../recipes, ../library and ../images by scripts/import-from-repo.mjs
+public/seed/
