@@ -43,7 +43,7 @@ export function createSupabaseAdapter() {
       // right token get the final recipes; Tanya, signed in, also gets her drafts and
       // the family link's token (so she can copy the link to share it).
       const editor = await getEditor();
-      if (!editor && !token) throw new NeedLinkError();
+      // Open to everyone since 28 Nov 2026 (Paul Licina); the database decides.
       const { data, error } = await sb.rpc("get_book", { token: token || null });
       if (error) throw error;
       if (!data) throw new NeedLinkError();

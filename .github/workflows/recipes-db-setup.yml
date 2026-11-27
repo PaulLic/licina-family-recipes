@@ -8,6 +8,11 @@
 name: "Recipes: database setup"
 
 on:
+  # A change to schema.sql pushed to main applies it (the schema is safe to run again).
+  push:
+    branches: [main]
+    paths:
+      - 'app/supabase/schema.sql'
   workflow_dispatch:
     inputs:
       action:
@@ -75,7 +80,7 @@ jobs:
 
       - name: Check the secrets are there
         env:
-          ACTION: ${{ inputs.action }}
+          ACTION: ${{ inputs.action || 'schema' }}
           HAS_EMAIL: ${{ secrets.TANYA_EMAIL != '' }}
         run: |
           missing=""
@@ -95,7 +100,7 @@ jobs:
 
       # ---------------------------------------------------------------- schema
       - name: Create or update tables, rules and storage (schema.sql)
-        if: inputs.action == 'schema'
+        if: (inputs.action || 'schema') == 'schema'
         run: |
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
           psql ${DB_CONN:+"$DB_CONN"} -v ON_ERROR_STOP=1 -q -1 -f app/supabase/schema.sql
@@ -103,19 +108,19 @@ jobs:
 
       # ---------------------------------------------------------------- migrate / create-editor
       - uses: actions/setup-node@v4
-        if: inputs.action == 'migrate' || inputs.action == 'create-editor'
+        if: (inputs.action || 'schema') == 'migrate' || (inputs.action || 'schema') == 'create-editor'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
 
       - name: Install the app's packages
-        if: inputs.action == 'migrate' || inputs.action == 'create-editor'
+        if: (inputs.action || 'schema') == 'migrate' || (inputs.action || 'schema') == 'create-editor'
         working-directory: app
         run: npm ci --no-audit --no-fund --ignore-scripts
 
       - name: Load recipes, cookbooks and real photos from the repository
-        if: inputs.action == 'migrate'
+        if: (inputs.action || 'schema') == 'migrate'
         working-directory: app
         run: |
           npm run seed
@@ -123,7 +128,7 @@ jobs:
           echo "Book loaded: $(grep -c '^uploaded' migrate.log) items uploaded, $(grep -c '^kept' migrate.log) recipes kept as changed in the app." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create Tanya's sign-in and make her the editor
-        if: inputs.action == 'create-editor'
+        if: (inputs.action || 'schema') == 'create-editor'
         working-directory: app
         env:
           EDITOR_EMAIL: ${{ secrets.TANYA_EMAIL }}
@@ -136,7 +141,7 @@ jobs:
 
       # ---------------------------------------------------------------- rotate-link
       - name: Make a new family link (old links stop working)
-        if: inputs.action == 'rotate-link'
+        if: (inputs.action || 'schema') == 'rotate-link'
         run: |
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
           n=$(psql ${DB_CONN:+"$DB_CONN"} -v ON_ERROR_STOP=1 -qtA -c "with u as (update public.book_settings set read_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), rotated_at = now() where id = 1 returning 1) select count(*) from u")

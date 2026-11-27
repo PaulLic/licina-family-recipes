@@ -4,7 +4,8 @@
 -- "drop ... if exists" first, or "on conflict".
 --
 -- Security model chosen by the owner:
---   * Reading needs no sign-in, but does need the secret book link (…/#/b/<token>).
+--   * Since 28 Nov 2026 (Paul Licina) reading is open: get_book returns the final recipes to
+--     anyone, with or without a token. Before that it needed the secret book link (…/#/b/<token>).
 --     The app calls get_book(token); there is NO anonymous access to any table,
 --     so without the token nothing can be read. Rotating the token (bottom of file,
 --     or the workflow's rotate-link action) cuts off every old link at once.
@@ -113,9 +114,8 @@ declare
   s  public.book_settings;
 begin
   select * into s from public.book_settings where id = 1;
-  if not ed and (token is null or s.read_token is null or token <> s.read_token) then
-    return null;
-  end if;
+  -- Paul Licina, 28 Nov 2026: the book is open to anyone with the address; the token is
+  -- no longer checked (kept as a parameter so older copies of the app still work).
   return json_build_object(
     'recipes', coalesce((
       select json_agg(json_build_object(
