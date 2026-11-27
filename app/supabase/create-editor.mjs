@@ -26,7 +26,7 @@ const { error: createError } = await sb.auth.admin.createUser({ email, email_con
 if (createError) {
   const exists = createError.code === "email_exists" || /already (been )?registered|already exists/i.test(createError.message);
   if (!exists) {
-    console.error("Could not create the sign-in:", createError.status || "", createError.code || "", (createError.message || "").replace(/[^\s@]+@[^\s@]+/g, "<email>"));
+    console.error("::error::Could not create the sign-in:", createError.status || "", createError.code || "", (createError.message || "").replace(/[^\s@]+@[^\s@]+/g, "<email>"));
     process.exit(1);
   }
   console.log("Tanya's sign-in already existed; left as it is.");
@@ -36,7 +36,7 @@ if (createError) {
 
 const { error: editorError } = await sb.from("editors").upsert({ email });
 if (editorError) {
-  console.error("Could not add her to the editors table:", editorError.code || "error", "(has the schema action run?)");
+  console.error("::error::Could not add her to the editors table:", editorError.code || "error", (editorError.message || "").replace(/[^\s@]+@[^\s@]+/g, "<email>"), "(has the schema action run?)");
   process.exit(1);
 }
 console.log("Tanya is listed as the editor.");

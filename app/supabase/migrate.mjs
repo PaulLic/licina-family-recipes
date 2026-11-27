@@ -99,6 +99,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error("Migration stopped:", e.message || e);
+  console.error("::error::Migration stopped:", e.message || e);
   process.exit(1);
 });
