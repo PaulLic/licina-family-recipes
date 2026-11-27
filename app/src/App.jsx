@@ -105,6 +105,10 @@ export default function App() {
         load(s);
       });
       load(s);
+    }).catch((e) => {
+      // A broken setting (wrong database address or key) must show a message, not hang.
+      setError(e.message || String(e));
+      setState("error");
     });
     return () => off();
   }, [load]);
