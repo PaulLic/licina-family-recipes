@@ -34,8 +34,8 @@ jobs:
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      # The project's pooler, seen in the first run's log (project is in Mumbai).
-      SUPABASE_POOLER_HOST: aws-0-ap-south-1.pooler.supabase.com
+      # The project is in Sydney; Supabase uses one of these two pooler addresses there.
+      SUPABASE_POOLER_HOSTS: aws-0-ap-southeast-2.pooler.supabase.com aws-1-ap-southeast-2.pooler.supabase.com
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
@@ -47,8 +47,19 @@ jobs:
         run: |
           if [ -n "$SUPABASE_DB_PASSWORD" ] && [ -n "$SUPABASE_URL" ]; then
             ref=$(printf '%s' "$SUPABASE_URL" | sed -E 's#^https?://([^.]+)\..*#\1#')
+            command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+            host=""
+            for h in $SUPABASE_POOLER_HOSTS; do
+              if PGPASSWORD="$SUPABASE_DB_PASSWORD" PGSSLMODE=require PGCONNECT_TIMEOUT=10 \
+                 psql -h "$h" -p 5432 -U "postgres.$ref" -d postgres -qtA -c "select 1" >/dev/null 2>err.txt; then
+                host="$h"; break
+              fi
+              echo "Tried $h: $(head -c 300 err.txt)"
+            done
+            if [ -z "$host" ]; then echo "::error::Could not sign in to the database. Check SUPABASE_URL and SUPABASE_DB_PASSWORD."; exit 1; fi
+            echo "Connected through $host."
             {
-              echo "PGHOST=$SUPABASE_POOLER_HOST"
+              echo "PGHOST=$host"
               echo "PGPORT=5432"
               echo "PGDATABASE=postgres"
               echo "PGUSER=postgres.$ref"
