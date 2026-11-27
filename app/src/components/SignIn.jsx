@@ -5,7 +5,7 @@ import { BackIcon } from "./Icons.jsx";
 export default function SignIn({ store, editor, back, showToast }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(store?.authError || "");
   const [busy, setBusy] = useState(false);
 
   const send = async (e) => {

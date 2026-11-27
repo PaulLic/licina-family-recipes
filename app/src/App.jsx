@@ -99,6 +99,7 @@ export default function App() {
     let off = () => {};
     getStore().then(async (s) => {
       setStore(s);
+      if (s.authError) setRoute({ name: "signin" });
       setEditor(await s.getEditor());
       off = s.onAuthChange((ed) => {
         setEditor(ed);

@@ -14,8 +14,12 @@ export function createSupabaseAdapter() {
   // Use only the origin: a Project URL pasted with a path (e.g. ".../rest/v1/") breaks sign-in.
   const url = new URL(import.meta.env.VITE_SUPABASE_URL.trim()).origin;
   const sb = createClient(url, import.meta.env.VITE_SUPABASE_ANON_KEY.trim(), {
-    auth: { flowType: "pkce", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
+    // Implicit, not PKCE: the emailed link then signs Tanya in whichever browser opens it
+    // (Mail on an iPad may open it somewhere other than where she asked for it).
+    auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
   });
+  // If the emailed link failed (expired, already used), Supabase says why in the address.
+  const authError = readAuthError();
   const photoUrl = (path) => (path ? sb.storage.from("photos").getPublicUrl(path).data.publicUrl : null);
   const toApp = (row) => ({ ...row, photo: photoUrl(row.photo_path) });
 
@@ -32,6 +36,7 @@ export function createSupabaseAdapter() {
 
   return {
     mode: "supabase",
+    authError,
 
     async loadBook(token) {
       // One call for everyone. The database decides what comes back: readers with the
@@ -101,4 +106,14 @@ export function createSupabaseAdapter() {
       if (paths.length) await sb.storage.from("photos").remove(paths);
     },
   };
+}
+
+function readAuthError() {
+  const params = new URLSearchParams(location.hash.replace(/^#/, "") + "&" + location.search.replace(/^\?/, ""));
+  const msg = params.get("error_description") || params.get("error");
+  if (!msg) return null;
+  history.replaceState(null, "", location.pathname + "#/signin");
+  return params.get("error_code") === "otp_expired"
+    ? "That sign-in link had expired or was already used. Please ask for a new one."
+    : msg.replace(/\+/g, " ");
 }
