@@ -11,7 +11,9 @@ const COLUMNS = [
 ];
 
 export function createSupabaseAdapter() {
-  const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, {
+  // Use only the origin: a Project URL pasted with a path (e.g. ".../rest/v1/") breaks sign-in.
+  const url = new URL(import.meta.env.VITE_SUPABASE_URL.trim()).origin;
+  const sb = createClient(url, import.meta.env.VITE_SUPABASE_ANON_KEY.trim(), {
     auth: { flowType: "pkce", detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
   });
   const photoUrl = (path) => (path ? sb.storage.from("photos").getPublicUrl(path).data.publicUrl : null);
