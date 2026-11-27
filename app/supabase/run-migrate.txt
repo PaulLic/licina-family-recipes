@@ -1,0 +1,1 @@
+Changing this file (commit message containing [migrate]) loads the recipes from the repository into the database.

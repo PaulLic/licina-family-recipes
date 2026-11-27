@@ -13,6 +13,7 @@ on:
     branches: [main]
     paths:
       - 'app/supabase/schema.sql'
+      - 'app/supabase/run-migrate.txt'
   workflow_dispatch:
     inputs:
       action:
@@ -80,7 +81,7 @@ jobs:
 
       - name: Check the secrets are there
         env:
-          ACTION: ${{ inputs.action || 'schema' }}
+          ACTION: ${{ inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema') }}
           HAS_EMAIL: ${{ secrets.TANYA_EMAIL != '' }}
         run: |
           missing=""
@@ -100,7 +101,7 @@ jobs:
 
       # ---------------------------------------------------------------- schema
       - name: Create or update tables, rules and storage (schema.sql)
-        if: (inputs.action || 'schema') == 'schema'
+        if: (inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema')) == 'schema'
         run: |
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
           psql ${DB_CONN:+"$DB_CONN"} -v ON_ERROR_STOP=1 -q -1 -f app/supabase/schema.sql
@@ -108,19 +109,19 @@ jobs:
 
       # ---------------------------------------------------------------- migrate / create-editor
       - uses: actions/setup-node@v4
-        if: (inputs.action || 'schema') == 'migrate' || (inputs.action || 'schema') == 'create-editor'
+        if: (inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema')) == 'migrate' || (inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema')) == 'create-editor'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
 
       - name: Install the app's packages
-        if: (inputs.action || 'schema') == 'migrate' || (inputs.action || 'schema') == 'create-editor'
+        if: (inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema')) == 'migrate' || (inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema')) == 'create-editor'
         working-directory: app
         run: npm ci --no-audit --no-fund --ignore-scripts
 
       - name: Load recipes, cookbooks and real photos from the repository
-        if: (inputs.action || 'schema') == 'migrate'
+        if: (inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema')) == 'migrate'
         working-directory: app
         run: |
           npm run seed
@@ -128,7 +129,7 @@ jobs:
           echo "Book loaded: $(grep -c '^uploaded' migrate.log) items uploaded, $(grep -c '^kept' migrate.log) recipes kept as changed in the app." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create Tanya's sign-in and make her the editor
-        if: (inputs.action || 'schema') == 'create-editor'
+        if: (inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema')) == 'create-editor'
         working-directory: app
         env:
           EDITOR_EMAIL: ${{ secrets.TANYA_EMAIL }}
@@ -139,9 +140,20 @@ jobs:
           node supabase/create-editor.mjs
           echo "Tanya can now sign in from the app with her email (magic link)." >> "$GITHUB_STEP_SUMMARY"
 
+      # ---------------------------------------------------------------- report (always)
+      - name: Report what is in the book (counts only, nothing private)
+        if: always()
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          stored=$(psql ${DB_CONN:+"$DB_CONN"} -qtA -c "select count(*) || ' recipes (' || count(*) filter (where status = 'final') || ' final), ' || (select count(*) from public.library_books) || ' cookbooks' from public.recipes" 2>&1 | head -c 300)
+          seen=$(psql ${DB_CONN:+"$DB_CONN"} -qtA -c "set role anon; select json_array_length(public.get_book(null)->'recipes') || ' recipes, ' || json_array_length(public.get_book(null)->'library') || ' cookbooks'" 2>&1 | head -c 300)
+          echo "::notice title=In the database::$stored"
+          echo "::notice title=What a reader sees::$seen"
+          echo "In the database: $stored. What a reader sees: $seen." >> "$GITHUB_STEP_SUMMARY"
+
       # ---------------------------------------------------------------- rotate-link
       - name: Make a new family link (old links stop working)
-        if: (inputs.action || 'schema') == 'rotate-link'
+        if: (inputs.action || (contains(github.event.head_commit.message, '[migrate]') && 'migrate' || 'schema')) == 'rotate-link'
         run: |
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
           n=$(psql ${DB_CONN:+"$DB_CONN"} -v ON_ERROR_STOP=1 -qtA -c "with u as (update public.book_settings set read_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), rotated_at = now() where id = 1 returning 1) select count(*) from u")
