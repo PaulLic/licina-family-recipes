@@ -164,6 +164,14 @@ revoke all on public.editors, public.book_settings from anon, authenticated;
 -- Anonymous visitors get nothing directly; they read through get_book(token).
 revoke all on public.recipes, public.library_books, public.library_entries from anon;
 
+-- New Supabase projects may not grant tables to the service role automatically;
+-- the setup, migration, Claude function and nightly book all use it.
+grant all on public.editors, public.book_settings, public.recipes, public.library_books, public.library_entries to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
+-- Signed-in users still pass through the editor-only policies below.
+grant select, insert, update, delete on public.recipes, public.library_books, public.library_entries to authenticated;
+
 -- Editors: full access. Other signed-in users: nothing.
 -- "(select ...)" lets Postgres check is_editor() once per query instead of once per row.
 drop policy if exists recipes_editor_all on public.recipes;
