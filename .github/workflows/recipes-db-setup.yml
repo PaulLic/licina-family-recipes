@@ -33,10 +33,34 @@ jobs:
     timeout-minutes: 15
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      # The project's pooler, seen in the first run's log (project is in Mumbai).
+      SUPABASE_POOLER_HOST: aws-0-ap-south-1.pooler.supabase.com
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - uses: actions/checkout@v4
+
+      # With SUPABASE_DB_PASSWORD set, build the connection from its parts, so nobody has to
+      # hand-edit a connection string. psql reads these PG* settings when given no address.
+      - name: Work out the database connection
+        run: |
+          if [ -n "$SUPABASE_DB_PASSWORD" ] && [ -n "$SUPABASE_URL" ]; then
+            ref=$(printf '%s' "$SUPABASE_URL" | sed -E 's#^https?://([^.]+)\..*#\1#')
+            {
+              echo "PGHOST=$SUPABASE_POOLER_HOST"
+              echo "PGPORT=5432"
+              echo "PGDATABASE=postgres"
+              echo "PGUSER=postgres.$ref"
+              echo "PGPASSWORD=$SUPABASE_DB_PASSWORD"
+              echo "PGSSLMODE=require"
+              echo "DB_CONN="
+            } >> "$GITHUB_ENV"
+            echo "Using the password secret and the project's pooler."
+          else
+            echo "DB_CONN=$SUPABASE_DB_URL" >> "$GITHUB_ENV"
+            echo "Using the SUPABASE_DB_URL secret."
+          fi
 
       - name: Check the secrets are there
         env:
@@ -45,7 +69,7 @@ jobs:
         run: |
           missing=""
           case "$ACTION" in
-            schema|rotate-link) [ -n "$SUPABASE_DB_URL" ] || missing="$missing SUPABASE_DB_URL" ;;
+            schema|rotate-link) { [ -n "$SUPABASE_DB_PASSWORD" ] || [ -n "$SUPABASE_DB_URL" ]; } || missing="$missing SUPABASE_DB_PASSWORD" ;;
             migrate) [ -n "$SUPABASE_URL" ] || missing="$missing SUPABASE_URL"
                      [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] || missing="$missing SUPABASE_SERVICE_ROLE_KEY" ;;
             create-editor) [ -n "$SUPABASE_URL" ] || missing="$missing SUPABASE_URL"
@@ -63,7 +87,7 @@ jobs:
         if: inputs.action == 'schema'
         run: |
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
-          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -1 -f app/supabase/schema.sql
+          psql ${DB_CONN:+"$DB_CONN"} -v ON_ERROR_STOP=1 -q -1 -f app/supabase/schema.sql
           echo "Schema is in place (safe to run again)." >> "$GITHUB_STEP_SUMMARY"
 
       # ---------------------------------------------------------------- migrate / create-editor
@@ -104,7 +128,7 @@ jobs:
         if: inputs.action == 'rotate-link'
         run: |
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
-          n=$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qtA -c "with u as (update public.book_settings set read_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), rotated_at = now() where id = 1 returning 1) select count(*) from u")
+          n=$(psql ${DB_CONN:+"$DB_CONN"} -v ON_ERROR_STOP=1 -qtA -c "with u as (update public.book_settings set read_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), rotated_at = now() where id = 1 returning 1) select count(*) from u")
           if [ "$n" != "1" ]; then echo "::error::No book_settings row. Run the schema action first."; exit 1; fi
           {
             echo "### New family link made"
