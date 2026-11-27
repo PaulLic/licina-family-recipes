@@ -6,7 +6,10 @@
 // The address is never printed: the repository is public, and so are its workflow logs.
 import { createClient } from "@supabase/supabase-js";
 
-const { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key } = process.env;
+const { SUPABASE_URL: rawUrl, SUPABASE_SERVICE_ROLE_KEY: key } = process.env;
+// Keep only https://<ref>.supabase.co, whatever was pasted (a trailing slash or path breaks sign-in calls).
+const url = rawUrl ? new URL(rawUrl.trim()).origin : "";
+if (rawUrl && rawUrl.trim().replace(/\/+$/, "") !== url) console.log("Note: SUPABASE_URL had extra text after the address; using the address only.");
 const email = (process.env.EDITOR_EMAIL || "").trim().toLowerCase();
 if (!url || !key) {
   console.error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed (repository secrets).");
@@ -23,7 +26,7 @@ const { error: createError } = await sb.auth.admin.createUser({ email, email_con
 if (createError) {
   const exists = createError.code === "email_exists" || /already (been )?registered|already exists/i.test(createError.message);
   if (!exists) {
-    console.error("Could not create the sign-in:", createError.code || createError.status || "error");
+    console.error("Could not create the sign-in:", createError.status || "", createError.code || "", (createError.message || "").replace(/[^\s@]+@[^\s@]+/g, "<email>"));
     process.exit(1);
   }
   console.log("Tanya's sign-in already existed; left as it is.");

@@ -38,7 +38,8 @@ const FONT = "Georgia";
 
 async function loadFromDatabase() {
   const { createClient } = await import("@supabase/supabase-js");
-  const { SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key } = process.env;
+  const { SUPABASE_URL: rawUrl, SUPABASE_SERVICE_ROLE_KEY: key } = process.env;
+const url = rawUrl ? new URL(rawUrl.trim()).origin : "";
   if (!url || !key) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed.");
   const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await sb.from("recipes").select("*").eq("status", "final").order("number");

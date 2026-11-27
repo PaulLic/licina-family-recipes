@@ -19,7 +19,7 @@ const APP = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SEED = join(APP, "public", "seed");
 const dryRun = process.argv.includes("--dry-run");
 
-const url = process.env.SUPABASE_URL;
+const url = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL.trim()).origin : "";
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!dryRun && (!url || !key)) {
   console.error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment (see .env.example).");
