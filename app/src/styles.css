@@ -120,6 +120,8 @@ a.pill:hover { color: var(--ink); }
 .brand .sub { font-size: 13px; color: var(--muted); }
 .filters { display: flex; align-items: center; gap: 16px; padding: 18px var(--pad-x) 6px; }
 .chips { flex: 1; display: flex; flex-wrap: wrap; gap: 10px; }
+.nav-links { display: flex; flex-direction: column; align-items: flex-end; }
+.foot-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
 .books-link { font-size: 15px; font-weight: 500; white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; }
 .section-head { padding: 12px var(--pad-x) 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .section-head h2 { font-family: var(--serif); font-size: 22px; font-weight: 600; }
@@ -290,7 +292,7 @@ a.pill:hover { color: var(--ink); }
 }
 @media (max-width: 860px) {
   .filters { flex-direction: column; align-items: stretch; gap: 6px; }
-  .books-link { align-self: flex-start; }
+  .nav-links { align-self: flex-start; flex-direction: row; flex-wrap: wrap; gap: 0 20px; }
 }
 @media (max-width: 767px) {
   :root { --pad-x: 16px; }

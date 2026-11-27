@@ -32,21 +32,20 @@ export function createSupabaseAdapter() {
     mode: "supabase",
 
     async loadBook(token) {
-      // Tanya, signed in, reads the tables directly (and sees her drafts).
-      if (await getEditor()) {
-        const [r, b] = await Promise.all([
-          sb.from("recipes").select(COLUMNS.join(",")).order("number"),
-          sb.from("library_books").select("id,title,author,cuisine,notes,indexed,sort,entries:library_entries(title,page,tags)").order("sort"),
-        ]);
-        if (r.error) throw r.error;
-        if (b.error) throw b.error;
-        return { recipes: r.data.map(toApp), library: b.data };
-      }
-      if (!token) throw new NeedLinkError();
-      const { data, error } = await sb.rpc("get_book", { token });
+      // One call for everyone. The database decides what comes back: readers with the
+      // right token get the final recipes; Tanya, signed in, also gets her drafts and
+      // the family link's token (so she can copy the link to share it).
+      const editor = await getEditor();
+      if (!editor && !token) throw new NeedLinkError();
+      const { data, error } = await sb.rpc("get_book", { token: token || null });
       if (error) throw error;
       if (!data) throw new NeedLinkError();
-      return { recipes: (data.recipes || []).map(toApp), library: data.library || [] };
+      return {
+        recipes: (data.recipes || []).map(toApp),
+        library: data.library || [],
+        pdf: data.book_pdf_path ? sb.storage.from("book").getPublicUrl(data.book_pdf_path).data.publicUrl : null,
+        familyToken: data.family_token || null,
+      };
     },
 
     getEditor,

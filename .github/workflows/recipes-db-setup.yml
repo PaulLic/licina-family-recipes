@@ -1,0 +1,117 @@
+# Sets up and looks after the recipe app's Supabase database. Run by hand only:
+# Actions → "Recipes: database setup" → Run workflow → choose the action.
+# First time, in this order: schema, migrate, create-editor. Later: rotate-link if the
+# family link ends up somewhere it should not.
+#
+# The repository is public, so workflow logs are public too: nothing here prints a key,
+# Tanya's email or the book link.
+name: "Recipes: database setup"
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        required: true
+        type: choice
+        options:
+          - schema
+          - migrate
+          - create-editor
+          - rotate-link
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recipes-db
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are there
+        env:
+          ACTION: ${{ inputs.action }}
+          HAS_EMAIL: ${{ secrets.TANYA_EMAIL != '' }}
+        run: |
+          missing=""
+          case "$ACTION" in
+            schema|rotate-link) [ -n "$SUPABASE_DB_URL" ] || missing="$missing SUPABASE_DB_URL" ;;
+            migrate) [ -n "$SUPABASE_URL" ] || missing="$missing SUPABASE_URL"
+                     [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] || missing="$missing SUPABASE_SERVICE_ROLE_KEY" ;;
+            create-editor) [ -n "$SUPABASE_URL" ] || missing="$missing SUPABASE_URL"
+                     [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] || missing="$missing SUPABASE_SERVICE_ROLE_KEY"
+                     [ "$HAS_EMAIL" = "true" ] || missing="$missing TANYA_EMAIL" ;;
+          esac
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets first:$missing"
+            echo "Missing repository secrets:$missing" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      # ---------------------------------------------------------------- schema
+      - name: Create or update tables, rules and storage (schema.sql)
+        if: inputs.action == 'schema'
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -1 -f app/supabase/schema.sql
+          echo "Schema is in place (safe to run again)." >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------- migrate / create-editor
+      - uses: actions/setup-node@v4
+        if: inputs.action == 'migrate' || inputs.action == 'create-editor'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install the app's packages
+        if: inputs.action == 'migrate' || inputs.action == 'create-editor'
+        working-directory: app
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      - name: Load recipes, cookbooks and real photos from the repository
+        if: inputs.action == 'migrate'
+        working-directory: app
+        run: |
+          npm run seed
+          node supabase/migrate.mjs | tee migrate.log
+          echo "Book loaded: $(grep -c '^uploaded' migrate.log) items uploaded, $(grep -c '^kept' migrate.log) recipes kept as changed in the app." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create Tanya's sign-in and make her the editor
+        if: inputs.action == 'create-editor'
+        working-directory: app
+        env:
+          EDITOR_EMAIL: ${{ secrets.TANYA_EMAIL }}
+        run: |
+          # Also hide the lower-case form of the address, in case it differs from the secret.
+          lower=$(printf '%s' "$EDITOR_EMAIL" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+          [ -n "$lower" ] && echo "::add-mask::$lower"
+          node supabase/create-editor.mjs
+          echo "Tanya can now sign in from the app with her email (magic link)." >> "$GITHUB_STEP_SUMMARY"
+
+      # ---------------------------------------------------------------- rotate-link
+      - name: Make a new family link (old links stop working)
+        if: inputs.action == 'rotate-link'
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          n=$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qtA -c "with u as (update public.book_settings set read_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), rotated_at = now() where id = 1 returning 1) select count(*) from u")
+          if [ "$n" != "1" ]; then echo "::error::No book_settings row. Run the schema action first."; exit 1; fi
+          {
+            echo "### New family link made"
+            echo "Every old link has stopped working. The new link is kept only in the database"
+            echo "(this repository is public, so it is never shown here)."
+            echo ""
+            echo "To share it: Tanya opens the app, signed in, and taps **Copy the family link** at the"
+            echo "bottom of the home page. (Or: Supabase → Table editor → book_settings → read_token,"
+            echo "then the link is https://<site>/#/b/<read_token>.)"
+          } >> "$GITHUB_STEP_SUMMARY"

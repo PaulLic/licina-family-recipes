@@ -199,6 +199,9 @@ export default function App() {
         setFilter={setFilter}
         go={go}
         supabase={usingSupabase}
+        pdf={book.pdf}
+        familyToken={book.familyToken}
+        showToast={showToast}
       />
     );
   }

@@ -45,6 +45,17 @@ export function searchLibrary(library, words) {
   return out.sort((a, b) => titleHit(b) - titleHit(a));
 }
 
+/** The link the family open once (#/b/<token>); after that their device remembers it. */
+async function copyFamilyLink(token, showToast) {
+  const link = location.origin + location.pathname + "#/b/" + token;
+  try {
+    await navigator.clipboard.writeText(link);
+    showToast("Family link copied. Send it only to family.");
+  } catch {
+    window.prompt("Copy the family link:", link);
+  }
+}
+
 function byNewest(a, b) {
   return String(b.date_added || "").localeCompare(String(a.date_added || "")) || (b.number || 0) - (a.number || 0);
 }
@@ -61,7 +72,7 @@ function useNarrow(px) {
   return narrow;
 }
 
-export default function Home({ recipes, library, editor, query, setQuery, filter, setFilter, go, supabase }) {
+export default function Home({ recipes, library, editor, query, setQuery, filter, setFilter, go, supabase, pdf, familyToken, showToast }) {
   const chips = useMemo(() => buildChips(recipes), [recipes]);
   const chip = chips.find((c) => c.key === filter) || chips[0];
   const words = fold(query).split(/\s+/).filter(Boolean);
@@ -126,9 +137,16 @@ export default function Home({ recipes, library, editor, query, setQuery, filter
             </button>
           ))}
         </div>
-        <a className="books-link" href="#/cookbooks" onClick={(e) => (e.preventDefault(), go("/cookbooks"))}>
-          Tanya’s cookbooks ({indexed} indexed)
-        </a>
+        <div className="nav-links">
+          <a className="books-link" href="#/cookbooks" onClick={(e) => (e.preventDefault(), go("/cookbooks"))}>
+            Tanya’s cookbooks ({indexed} indexed)
+          </a>
+          {pdf && (
+            <a className="books-link" href={pdf} target="_blank" rel="noopener noreferrer">
+              Printable book (PDF)
+            </a>
+          )}
+        </div>
       </nav>
 
       <div className="section-head">
@@ -201,7 +219,14 @@ export default function Home({ recipes, library, editor, query, setQuery, filter
       <footer className="home-foot">
         {supabase ? (
           editor ? (
-            <a href="#/signin">Signed in as {editor.email}</a>
+            <span className="foot-row">
+              <a href="#/signin">Signed in as {editor.email}</a>
+              {familyToken && (
+                <button className="link-btn" onClick={() => copyFamilyLink(familyToken, showToast)}>
+                  Copy the family link
+                </button>
+              )}
+            </span>
           ) : (
             <a href="#/signin">Tanya’s sign-in</a>
           )

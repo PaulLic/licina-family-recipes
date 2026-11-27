@@ -5,3 +5,5 @@ dist/
 .env.*.local
 # generated from ../recipes, ../library and ../images by scripts/import-from-repo.mjs
 public/seed/
+# the printable book made by scripts/build-book-from-db.mjs
+book-out/

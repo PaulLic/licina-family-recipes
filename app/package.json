@@ -7,11 +7,12 @@
     "seed": "node scripts/import-from-repo.mjs",
     "predev": "node scripts/import-from-repo.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/import-from-repo.mjs",
+    "prebuild": "node scripts/import-from-repo.mjs --unless-supabase",
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test \"tests/*.test.mjs\"",
-    "migrate": "node supabase/migrate.mjs"
+    "migrate": "node supabase/migrate.mjs",
+    "book": "node scripts/build-book-from-db.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",
+    "docx": "9.15.3",
     "vite": "^5.4.0"
   }
 }

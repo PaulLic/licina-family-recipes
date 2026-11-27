@@ -5,7 +5,10 @@
 //
 // Adapter shape:
 //   mode                      "local" | "supabase"
-//   loadBook(token)           -> { recipes, library }   (throws NeedLinkError when the secret link is missing or wrong)
+//   loadBook(token)           -> { recipes, library, pdf?, familyToken? }
+//                                (throws NeedLinkError when the secret link is missing or wrong)
+//                                pdf: address of the printable book, if one has been made
+//                                familyToken: only for Tanya, to copy the family link
 //   getEditor()               -> { email } | null       (signed in AND allowed to edit)
 //   onAuthChange(cb)          -> unsubscribe function
 //   signIn(email), signOut()

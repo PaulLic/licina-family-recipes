@@ -4,6 +4,8 @@
 //   ../library/*.json -> public/seed/library.json
 //   ../images/*.jpg   -> public/seed/photos/<slug>.jpg  (real photos only, never the generated placeholders)
 // Run from app/:  node scripts/import-from-repo.mjs
+// With --unless-supabase (used by `npm run build`) it does nothing when VITE_SUPABASE_URL is set:
+// the live app reads the database, so the Netlify build never depends on these files.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, rmSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +30,10 @@ export function importRepo(repo = REPO) {
 }
 
 function main() {
+  if (process.argv.includes("--unless-supabase") && process.env.VITE_SUPABASE_URL) {
+    console.log("seed: skipped (VITE_SUPABASE_URL is set; the app reads the database)");
+    return;
+  }
   const { recipes, library } = importRepo();
   const out = join(APP, "public", "seed");
   rmSync(out, { recursive: true, force: true });

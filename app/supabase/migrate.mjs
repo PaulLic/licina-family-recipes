@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// One-off upload of the current book into a new Supabase project. (Written, not yet run.)
+// Upload of the current book (recipes/*.md, library/*.json, real photos) into the Supabase project.
+// Normally run by the GitHub workflow "Recipes: database setup" (action: migrate), which does:
+//   npm run seed      (builds public/seed/ from ../recipes, ../library, ../images)
+//   node supabase/migrate.mjs   with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from repository secrets
+// Add --dry-run to see what would be uploaded without touching anything.
 //
-//   1. Run supabase/schema.sql in the project's SQL editor.
-//   2. From app/:  npm run seed      (builds public/seed/ from ../recipes, ../library, ../images)
-//   3. On a trusted computer, with the keys only in the environment (never in a file in the repo):
-//        SUPABASE_URL=https://xxxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=... node supabase/migrate.mjs
-//      Add --dry-run to see what would be uploaded without touching anything.
-//
-// Safe to run again: recipes and books are upserted; a recipe that already has a photo keeps it.
+// Safe to run again: recipes and books are upserted; a recipe that already has a photo keeps it;
+// a recipe that has been changed since (in the app, or by Claude) is left alone, so a second run
+// never overwrites Tanya's edits. (A recipe deleted in the app would come back, so this is for
+// the first load, not for regular use.)
 import { readFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,13 +37,18 @@ const sb = dryRun ? null : createClient(url, key, { auth: { persistSession: fals
 async function main() {
   const existing = new Map();
   if (!dryRun) {
-    const { data, error } = await sb.from("recipes").select("slug,photo_path");
+    const { data, error } = await sb.from("recipes").select("slug,photo_path,updated_by");
     if (error) throw error;
-    for (const r of data) existing.set(r.slug, r.photo_path);
+    for (const r of data) existing.set(r.slug, r);
   }
 
   for (const r of recipes) {
-    let photo_path = existing.get(r.slug) || null;
+    const had = existing.get(r.slug);
+    if (had && had.updated_by !== "migrate") {
+      console.log(`kept ${r.slug} (changed since the first load)`);
+      continue;
+    }
+    let photo_path = had?.photo_path || null;
     if (!photo_path && r.photo) {
       photo_path = `${r.slug}-${randomUUID()}.jpg`;
       if (!dryRun) {

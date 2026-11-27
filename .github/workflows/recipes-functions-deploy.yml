@@ -1,0 +1,65 @@
+# Deploys the claude-recipe Edge Function (Tanya's Claude writes recipes through it) and sets its key.
+# Run by hand: Actions → "Recipes: deploy Claude function" → Run workflow.
+# Run it again after changing the CLAUDE_RECIPE_KEY secret, to make the new key take effect.
+name: "Recipes: deploy Claude function"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recipes-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      CLAUDE_RECIPE_KEY: ${{ secrets.CLAUDE_RECIPE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the secrets are there
+        run: |
+          missing=""
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || missing="$missing SUPABASE_ACCESS_TOKEN"
+          [ -n "$SUPABASE_PROJECT_REF" ] || missing="$missing SUPABASE_PROJECT_REF"
+          [ ${#CLAUDE_RECIPE_KEY} -ge 32 ] || missing="$missing CLAUDE_RECIPE_KEY(at least 32 characters)"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets first:$missing"
+            exit 1
+          fi
+
+      - uses: supabase/setup-cli@v3.2.0
+        with:
+          version: 2.122.1
+
+      - name: Set the function's key
+        run: |
+          umask 077
+          printf 'CLAUDE_RECIPE_KEY=%s\n' "$CLAUDE_RECIPE_KEY" > "$RUNNER_TEMP/fn.env"
+          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" --env-file "$RUNNER_TEMP/fn.env"
+          rm -f "$RUNNER_TEMP/fn.env"
+
+      - name: Deploy claude-recipe
+        run: supabase functions deploy claude-recipe --project-ref "$SUPABASE_PROJECT_REF" --no-verify-jwt --use-api
+
+      - name: Check it answers (a request without the key must be refused)
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' \
+              "https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/claude-recipe")
+            [ "$code" = "401" ] && break
+            sleep 10
+          done
+          echo "Without the key the function answered $code (401 expected)."
+          [ "$code" = "401" ] || { echo "::error::Expected 401, got $code"; exit 1; }
+          echo "claude-recipe is deployed and refuses requests without the key." >> "$GITHUB_STEP_SUMMARY"

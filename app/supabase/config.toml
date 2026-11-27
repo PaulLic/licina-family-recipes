@@ -1,0 +1,6 @@
+# Only what the Supabase CLI needs to deploy the Edge Function (workflow "Recipes: deploy Claude function").
+project_id = "licina-family-recipes"
+
+[functions.claude-recipe]
+# No Supabase sign-in token is needed: the function checks its own x-recipe-key header instead.
+verify_jwt = false
