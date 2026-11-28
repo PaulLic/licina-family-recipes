@@ -20,3 +20,5 @@ status: in-progress
 ## Method
 
 1. This recipe checks the link between Claude and the app. It will be removed.
+
+Changed in the app for the sync trial.
