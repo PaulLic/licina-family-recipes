@@ -1,0 +1,73 @@
+# Two-way link between this repository and the recipe app's database (app/supabase/sync.mjs).
+#  - After the old book's rebuild finishes (that is, after Tanya's Claude uploads a recipe
+#    or photo), copy the new or changed recipes into the app.
+#  - Every 10 minutes, copy anything Tanya changed in the app back into recipes/ and images/,
+#    so her Claude always reads the latest version.
+# The repository is public: nothing here prints a key or an email address.
+name: "Recipes: sync"
+
+on:
+  # Switched on after the trial runs:
+  # workflow_run:
+  #   workflows: ["Rebuild recipe book"]
+  #   types: [completed]
+  # schedule:
+  #   - cron: "*/10 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - 'app/supabase/run-sync.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: recipes-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      DRY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[sync-dry]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0   # the sync reads each recipe file's last-change time
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install the app's packages
+        working-directory: app
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      - name: Sync recipes both ways
+        working-directory: app
+        run: |
+          node supabase/sync.mjs $([ "$DRY" = "true" ] && echo --dry-run) | tee sync.log
+          grep -v '^\[dry run\] summary\|^summary' sync.log | while read -r line; do echo "::notice title=Sync::$line"; done
+          echo "::notice title=Sync summary::$(grep 'summary' sync.log | tail -1)"
+
+      - name: Save app changes for Claude
+        if: env.DRY != 'true'
+        run: |
+          [ -s app/sync-changed.txt ] || { echo "Nothing changed in the app."; exit 0; }
+          git config user.name "recipe-app-sync"
+          git config user.email "actions@github.com"
+          git add -A recipes images
+          git diff --cached --quiet && exit 0
+          git commit -m "Changes made in the recipe app [skip ci]"
+          for i in 1 2 3; do
+            git push && exit 0
+            git pull --rebase origin main
+          done
+          git push

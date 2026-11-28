@@ -230,3 +230,17 @@ on conflict (id) do nothing;
 -- Done by the workflow (action: rotate-link). By hand, in the SQL editor:
 --   update public.book_settings set read_token = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), rotated_at = now() where id = 1;
 -- Then Tanya copies the new family link from the app (signed in: "Copy the family link").
+
+-- ---------------------------------------------------------------- two-way sync with the repository
+-- What each recipe looked like on both sides after the last sync (see app/supabase/sync.mjs).
+-- Only the sync workflow (service role) uses it; nobody else can read or write it.
+create table if not exists public.sync_state (
+  slug           text primary key,
+  repo_hash      text not null,
+  photo_hash     text not null default '',
+  db_updated_at  timestamptz not null,
+  synced_at      timestamptz not null default now()
+);
+alter table public.sync_state enable row level security;
+revoke all on public.sync_state from public, anon, authenticated;
+grant all on public.sync_state to service_role;
